@@ -548,6 +548,7 @@ func doInitialize() error {
 		&models.APIKey{},
 		&models.Client{},
 		&models.ClientTrafficLedger{},
+		&models.ReturnRouteRecord{},
 		&models.Log{},
 		&models.OfflineNotification{},
 		&models.PingTask{},
