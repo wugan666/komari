@@ -1,18 +1,19 @@
 package api
 
 import (
-	"bytes"
 	"crypto/subtle"
-	"encoding/json"
-	"io"
+	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/komari-monitor/komari/database/accounts"
+	"github.com/komari-monitor/komari/database/clients"
 	"github.com/komari-monitor/komari/internal/config"
 	"github.com/komari-monitor/komari/pkg/rpc"
+	"gorm.io/gorm"
 )
 
 const (
@@ -121,7 +122,6 @@ var publicPaths = []string{
 	"/api/oauth",
 	"/api/oauth_callback",
 	"/api/version",
-	"/api/recent",
 	"/api/admin",    // 由 RequireRole 处理
 	"/api/clients/", // 由 RequireRole 处理
 	"/api/preview/", // 预览令牌校验后放行
@@ -199,21 +199,21 @@ func extractClientToken(c *gin.Context) string {
 		return token
 	}
 
-	if c.Request.Method != http.MethodGet {
-		bodyBytes, err := io.ReadAll(c.Request.Body)
-		if err != nil {
-			return ""
-		}
-		c.Request.Body = io.NopCloser(bytes.NewReader(bodyBytes))
-
-		var body struct {
-			Token string `json:"token"`
-		}
-		if json.Unmarshal(bodyBytes, &body) == nil {
-			return body.Token
-		}
-	}
+	// The retired agent protocol accepted a body token. Current agents use
+	// query credentials; inspecting arbitrary request bodies here bypasses
+	// endpoint size limits and buffers file transfers before authorization.
 	return ""
+}
+
+func checkTokenAndGetUUID(token string) (string, error) {
+	uuid, err := clients.GetClientUUIDByToken(token)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return uuid, nil
 }
 
 func isApiKeyValid(apiKey string) bool {

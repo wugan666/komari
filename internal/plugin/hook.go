@@ -463,6 +463,8 @@ func (b *responseBuffer) passedThrough() bool {
 
 func (b *responseBuffer) Header() http.Header { return b.header }
 
+func (b *responseBuffer) Unwrap() http.ResponseWriter { return b.underlying }
+
 func (b *responseBuffer) WriteHeader(code int) {
 	b.mu.Lock()
 	if b.streaming {

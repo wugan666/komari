@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/komari-monitor/komari/database/accounts"
@@ -146,9 +148,14 @@ func VerifySensitive2FAWithOpts(c *gin.Context, opts Sensitive2FAOptions) (*acco
 		return &accounts.Verify2FAResult{Valid: true, Method: "none"}, nil
 	}
 
-	code := get2FACode(c)
+	code, err := get2FACode(c)
+	if err != nil {
+		return nil, err
+	}
 	if code == "" && opts.AllowRecoveryCode {
-		code = getRecoveryCode(c)
+		if code, err = getRecoveryCode(c); err != nil {
+			return nil, err
+		}
 	}
 	if code == "" && opts.AllowStepUp {
 		if session := getSessionToken(c); session != "" {
@@ -187,77 +194,85 @@ func VerifySensitive2FAWithOpts(c *gin.Context, opts Sensitive2FAOptions) (*acco
 	return res, nil
 }
 
-func getRecoveryCode(c *gin.Context) string {
+const maxSensitiveRequestBytes = 1 << 20
+
+// readSensitiveJSONBody returns the request body as a JSON object for 2FA
+// lookups. Binary and multipart uploads carry their factor in a header or the
+// query, so they are never consumed here; JSON bodies are capped at 1 MiB.
+func readSensitiveJSONBody(c *gin.Context) (map[string]interface{}, error) {
+	if c.Request.Body == nil || c.Request.Method == http.MethodGet {
+		return nil, nil
+	}
+	mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type"))
+	if err != nil || (mediaType != "application/json" &&
+		!(strings.HasPrefix(mediaType, "application/") && strings.HasSuffix(mediaType, "+json"))) {
+		return nil, nil
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSensitiveRequestBytes)
+	bodyBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		return nil, err
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(bodyBytes))
+	if len(bodyBytes) == 0 {
+		return nil, nil
+	}
+	var body map[string]interface{}
+	if err := json.Unmarshal(bodyBytes, &body); err != nil {
+		return nil, nil
+	}
+	return body, nil
+}
+
+func getRecoveryCode(c *gin.Context) (string, error) {
 	if code, ok := c.Get("recovery_code"); ok {
 		if codeString, ok := code.(string); ok && codeString != "" {
-			return codeString
+			return codeString, nil
 		}
 	}
 	if code := c.GetHeader("X-Recovery-Code"); code != "" {
-		return code
+		return code, nil
 	}
 	if code := c.Query("recovery_code"); code != "" {
-		return code
+		return code, nil
 	}
-	if c.Request.Body == nil || c.Request.Method == http.MethodGet {
-		return ""
-	}
-	bodyBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		return ""
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(bodyBytes))
-	if len(bodyBytes) == 0 {
-		return ""
-	}
-	var body map[string]interface{}
-	if err := json.Unmarshal(bodyBytes, &body); err != nil {
-		return ""
+	body, err := readSensitiveJSONBody(c)
+	if err != nil || body == nil {
+		return "", err
 	}
 	if value, ok := body["recovery_code"].(string); ok && value != "" {
-		return value
+		return value, nil
 	}
-	return ""
+	return "", nil
 }
 
-func get2FACode(c *gin.Context) string {
+func get2FACode(c *gin.Context) (string, error) {
 	if code, ok := c.Get("2fa_code"); ok {
 		if codeString, ok := code.(string); ok && codeString != "" {
-			return codeString
+			return codeString, nil
 		}
 	}
 	if code := c.GetHeader("X-2FA-Code"); code != "" {
-		return code
+		return code, nil
 	}
 	if code := c.GetHeader("X-Two-Factor-Code"); code != "" {
-		return code
+		return code, nil
 	}
 	for _, key := range []string{"2fa_code", "two_factor_code", "otp"} {
 		if code := c.Query(key); code != "" {
-			return code
+			return code, nil
 		}
 	}
-	if c.Request.Body == nil || c.Request.Method == http.MethodGet {
-		return ""
-	}
-	bodyBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		return ""
-	}
-	c.Request.Body = io.NopCloser(bytes.NewReader(bodyBytes))
-	if len(bodyBytes) == 0 {
-		return ""
-	}
-	var body map[string]interface{}
-	if err := json.Unmarshal(bodyBytes, &body); err != nil {
-		return ""
+	body, err := readSensitiveJSONBody(c)
+	if err != nil || body == nil {
+		return "", err
 	}
 	for _, key := range []string{"2fa_code", "two_factor_code", "otp"} {
 		if value, ok := body[key].(string); ok && value != "" {
-			return value
+			return value, nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 func err2FARequired() error {
@@ -269,6 +284,10 @@ func err2FAInvalid() error {
 }
 
 func statusCodeOf2FAError(err error) int {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return http.StatusRequestEntityTooLarge
+	}
 	var se *sensitive2FAError
 	if errors.As(err, &se) && se.status != 0 {
 		return se.status

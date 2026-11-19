@@ -421,7 +421,9 @@ func enable2FAInTransaction(userUUID, secret string, initialStep int64, rejectIf
 }
 
 func Enable2FaWithRecoveryCodes(uuid, secret string, initialStep int64) ([]string, error) {
-	return enable2FAInTransaction(uuid, secret, initialStep, false)
+	// Check and write in one transaction: concurrent setup requests must never
+	// replace an existing factor without verifying that factor first.
+	return enable2FAInTransaction(uuid, secret, initialStep, true)
 }
 
 func Enable2Fa(uuid, secret string) error {

@@ -60,6 +60,10 @@ func Setup2FA(c *gin.Context) {
 
 func Generate2FA(c *gin.Context) {
 	userUUID := c.GetString("uuid")
+	if user, err := accounts.GetUserByUUID(userUUID); err == nil && user.TwoFactor != "" {
+		api.RespondError(c, http.StatusConflict, accounts.Err2FAAlreadyEnabled.Error())
+		return
+	}
 	if userUUID != "" {
 		if secret, img, err := accounts.Generate2FaForUser(userUUID); err == nil {
 			set2FASecretCookie(c, secret, 1800)
@@ -166,6 +170,10 @@ func Enable2FA(c *gin.Context) {
 		return
 	}
 	codes, err := accounts.Enable2FaWithRecoveryCodes(userUUID, secret, 0)
+	if errors.Is(err, accounts.Err2FAAlreadyEnabled) {
+		api.RespondError(c, http.StatusConflict, err.Error())
+		return
+	}
 	if err != nil {
 		api.RespondError(c, http.StatusInternalServerError, "Failed to enable 2FA: "+err.Error())
 		return

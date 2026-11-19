@@ -1,16 +1,21 @@
 package public
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/komari-monitor/komari/database/accounts"
 	"github.com/komari-monitor/komari/database/auditlog"
 	"github.com/komari-monitor/komari/internal/config"
 	"github.com/komari-monitor/komari/utils"
 	"github.com/komari-monitor/komari/web/api"
+	"github.com/komari-monitor/komari/web/security"
 
 	"github.com/gin-gonic/gin"
 )
@@ -43,8 +48,29 @@ func Login(c *gin.Context) {
 		return
 	}
 
+	c.Header("Cache-Control", "no-store")
+	if !passwordLoginLimiter.allow(c.ClientIP(), time.Now()) {
+		c.Header("Retry-After", "60")
+		api.RespondError(c, http.StatusTooManyRequests, "Too many login attempts; retry later")
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxLoginBytes)
+	control := http.NewResponseController(c.Writer)
+	_ = control.SetReadDeadline(time.Now().Add(security.LoginBodyTimeout))
+	defer control.SetReadDeadline(time.Time{})
+
+	bodyBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		var limit *http.MaxBytesError
+		if errors.As(err, &limit) {
+			api.RespondError(c, http.StatusRequestEntityTooLarge, "Login request is too large")
+		} else {
+			api.RespondError(c, http.StatusBadRequest, "Invalid request body")
+		}
+		return
+	}
 	var data LoginRequest
-	if err := c.ShouldBindJSON(&data); err != nil {
+	if err := json.Unmarshal(bodyBytes, &data); err != nil {
 		api.RespondError(c, http.StatusBadRequest, "Invalid request body: "+err.Error())
 		return
 	}
@@ -66,7 +92,17 @@ func Login(c *gin.Context) {
 		return
 	}
 
-	uuid, success := accounts.CheckPassword(data.Username, data.Password)
+	// A slow body must not occupy a password-work slot. Only fully received,
+	// valid credential requests compete for the bounded Argon2 work budget.
+	select {
+	case passwordLoginSlots <- struct{}{}:
+		defer func() { <-passwordLoginSlots }()
+	default:
+		c.Header("Retry-After", "1")
+		api.RespondError(c, http.StatusTooManyRequests, "Login is busy; retry later")
+		return
+	}
+	uuid, passwordProof, success := accounts.CheckPasswordWithProof(data.Username, data.Password)
 	if !success {
 		accounts.RecordLoginFailure(data.Username, clientIP)
 		msg := fmt.Sprintf("Login failed (password): username=%s, reason=invalid credentials", data.Username)
@@ -78,7 +114,11 @@ func Login(c *gin.Context) {
 		return
 	}
 	// 2FA
-	user, _ := accounts.GetUserByUUID(uuid)
+	user, err := accounts.GetUserByUUID(uuid)
+	if err != nil {
+		api.RespondError(c, http.StatusUnauthorized, "Invalid credentials")
+		return
+	}
 	userLabel := auditlog.FormatUser(user.Username, uuid)
 	used2FA := user.TwoFactor != ""
 	var twoFAResult *accounts.Verify2FAResult
@@ -137,9 +177,13 @@ func Login(c *gin.Context) {
 	}
 	// Create session
 	accounts.ResetLoginRateLimit(data.Username, clientIP)
-	session, err := accounts.CreateSession(uuid, sessionCookieMaxAge, c.Request.UserAgent(), clientIP, "password")
+	session, err := accounts.CreatePasswordSession(uuid, passwordProof, sessionCookieMaxAge, c.Request.UserAgent(), clientIP)
 	if err != nil {
-		api.RespondError(c, http.StatusInternalServerError, "Failed to create session: "+err.Error())
+		if errors.Is(err, accounts.ErrCredentialsChanged) {
+			api.RespondError(c, http.StatusUnauthorized, "Invalid credentials")
+		} else {
+			api.RespondError(c, http.StatusInternalServerError, "Failed to create session")
+		}
 		return
 	}
 	setSessionCookie(c, session, sessionCookieMaxAge)
