@@ -2,6 +2,7 @@ package jsonrpc
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -211,7 +212,26 @@ func publicGetRecordsByUUID(ctx context.Context, req *rpc.JsonRpcRequest) (any, 
 	return response, nil
 }
 
-func publicGetPublicPingTasks(_ context.Context, _ *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
+// visibleTaskClients drops hidden nodes from a task's client list for visitors.
+func visibleTaskClients(ctx context.Context, clients []string) []string {
+	if isLoginFromCtx(ctx) {
+		return clients
+	}
+	var hidden []string
+	_ = dbcore.GetDBInstance().Model(&models.Client{}).Where("hidden = ?", true).Pluck("uuid", &hidden).Error
+	if len(hidden) == 0 {
+		return clients
+	}
+	visible := make([]string, 0, len(clients))
+	for _, client := range clients {
+		if !slices.Contains(hidden, client) {
+			visible = append(visible, client)
+		}
+	}
+	return visible
+}
+
+func publicGetPublicPingTasks(ctx context.Context, _ *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
 	pingTasks, err := tasks.GetAllPingTasks()
 	if err != nil {
 		return nil, rpc.MakeError(rpc.InternalError, err.Error(), nil)
@@ -231,7 +251,7 @@ func publicGetPublicPingTasks(_ context.Context, _ *rpc.JsonRpcRequest) (any, *r
 			Id:        task.Id,
 			Weight:    task.Weight,
 			Name:      task.Name,
-			Clients:   task.Clients,
+			Clients:   visibleTaskClients(ctx, task.Clients),
 			DefaultOn: task.DefaultOn,
 			Type:      task.Type,
 			Interval:  task.Interval,
@@ -410,7 +430,7 @@ func publicGetPingRecords(ctx context.Context, req *rpc.JsonRpcRequest) (any, *r
 				"max": st.Max, "avg": st.Avg, "total": st.Total,
 			}
 			if params.UUID == "" && taskId != -1 {
-				taskInfo["clients"] = t.Clients
+				taskInfo["clients"] = visibleTaskClients(ctx, t.Clients)
 			}
 			tasksList = append(tasksList, taskInfo)
 		}

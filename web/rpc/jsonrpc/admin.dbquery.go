@@ -62,6 +62,9 @@ type databaseTablesResponse struct {
 }
 
 func init() {
+	// 直接读写数据库可以读出 TOTP 密钥或关闭二次验证，与 exec 同等对待
+	rpc.MarkSensitive("admin:dbQuery")
+	rpc.MarkSensitive("admin:dbExec")
 	RegisterWithGroupAndMeta("dbQuery", rpc.RoleAdmin, adminDBQuery, &rpc.MethodMeta{
 		Name:    "admin:dbQuery",
 		Summary: "Execute a SQL query against the main or metrics database",

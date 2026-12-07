@@ -286,7 +286,7 @@ func getRecords(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpc
 				"p99_p50_ratio": st.P99P50Ratio,
 			}
 			if params.UUID == "" && taskId != -1 { // retain existing behavior of exposing clients only when filtering by task
-				info["clients"] = t.Clients
+				info["clients"] = visibleTaskClients(ctx, t.Clients)
 			}
 			toList = append(toList, info)
 		}
