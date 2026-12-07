@@ -482,6 +482,14 @@ func Download(c *gin.Context) {
 	downloadFile(c, clientUUID, path, downloadResponseOptions{})
 }
 
+var inlineMediaTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	".bmp": "image/bmp", ".ico": "image/x-icon", ".avif": "image/avif",
+	".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".flac": "audio/flac", ".m4a": "audio/mp4",
+	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska",
+	".pdf": "application/pdf",
+}
+
 func downloadFile(c *gin.Context, clientUUID, path string, options downloadResponseOptions) {
 	raw, err := Call(c.Request.Context(), clientUUID, "stat", map[string]any{"path": path}, CallOptions{Timeout: 60 * time.Second})
 	if err != nil {
@@ -545,13 +553,24 @@ func downloadFile(c *gin.Context, clientUUID, path string, options downloadRespo
 			name = candidate
 		}
 	}
-	disposition := "attachment"
-	if c.Query("inline") == "1" || strings.EqualFold(c.Query("inline"), "true") {
-		disposition = "inline"
-	}
-	contentType := mime.TypeByExtension(strings.ToLower(filepath.Ext(actualName)))
+	// The file name and bytes come from the node, so they are untrusted. Only
+	// passive media may render inline in the panel origin; HTML, SVG, XML and
+	// anything unknown is always a download, and no response may run script.
+	extension := strings.ToLower(filepath.Ext(actualName))
+	contentType := mime.TypeByExtension(extension)
 	if contentType == "" {
 		contentType = "application/octet-stream"
+	}
+	disposition := "attachment"
+	if passive := inlineMediaTypes[extension]; passive != "" {
+		contentType = passive
+		if c.Query("inline") == "1" || strings.EqualFold(c.Query("inline"), "true") {
+			disposition = "inline"
+		}
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	if extension != ".pdf" { // browsers refuse to open their PDF viewer in a sandboxed document
+		c.Header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'")
 	}
 	transferChunkSize := downloadChunkSizeForRequest(c, clientUUID)
 	setHeaders := func() {

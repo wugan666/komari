@@ -48,6 +48,7 @@ func GetClients(c *gin.Context) {
 			Data   map[string]v2.Report `json:"data"`   // 最后上报的数据
 		}{Online: []string{}, Data: map[string]v2.Report{}}
 
+		conn.SetReadLimit(4096) // 访客只发 "get" 之类的短指令
 		_, data, err := conn.ReadMessage()
 		if err != nil {
 			return

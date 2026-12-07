@@ -20,6 +20,9 @@ import (
 
 const defaultMetricQueryPoints = 500
 
+// 匿名访客也能调用，点数必须有上限
+const maxMetricQueryPoints = 5000
+
 func init() {
 	regPublic("listMetricDefinitions", publicListMetricDefinitions, "List public metric definitions")
 	regPublic("queryMetrics", publicQueryMetrics, "Query metric points")
@@ -655,7 +658,7 @@ func resolveMetricMaxPoints(metricKey string, params publicMetricQueryParams) (i
 	if maxPoints <= 0 {
 		return 0, fmt.Errorf("max points for %s must be a positive integer", metricKey)
 	}
-	return maxPoints, nil
+	return min(maxPoints, maxMetricQueryPoints), nil
 }
 
 func resolveMetricAggregation(metricKey string, params publicMetricQueryParams) metric.Aggregation {

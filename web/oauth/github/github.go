@@ -29,7 +29,7 @@ func (g *Github) GetAuthorizationURL(_ string) (string, string) {
 		url.QueryEscape(g.Addition.ClientId),
 		url.QueryEscape(state),
 	)
-	g.stateCache.Set(state, true, cache.NoExpiration)
+	g.stateCache.Set(state, true, cache.DefaultExpiration)
 	return authURL, state
 }
 func (g *Github) OnCallback(ctx *gin.Context, state string, query map[string]string, _ string) (factory.OidcCallback, error) {
@@ -75,6 +75,10 @@ func (g *Github) OnCallback(ctx *gin.Context, state string, query map[string]str
 		return factory.OidcCallback{}, fmt.Errorf("failed to parse access token response: %s", utils.DataMasking(err.Error(), []string{g.Addition.ClientSecret, g.Addition.ClientId}))
 	}
 
+	if resp.StatusCode != http.StatusOK || tokenResp.AccessToken == "" {
+		return factory.OidcCallback{}, fmt.Errorf("failed to get access token: GitHub rejected the authorization code")
+	}
+
 	// 获取用户信息
 	userReq, _ := http.NewRequest("GET", "https://api.github.com/user", nil)
 	userReq.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
@@ -89,6 +93,10 @@ func (g *Github) OnCallback(ctx *gin.Context, state string, query map[string]str
 	var githubUser GitHubUser
 	if err := json.NewDecoder(userResp.Body).Decode(&githubUser); err != nil {
 		return factory.OidcCallback{}, fmt.Errorf("failed to parse user info response: %v", err)
+	}
+
+	if userResp.StatusCode != http.StatusOK || githubUser.ID <= 0 {
+		return factory.OidcCallback{}, fmt.Errorf("failed to get user info: GitHub did not return a user")
 	}
 
 	return factory.OidcCallback{UserId: fmt.Sprintf("%d", githubUser.ID)}, nil

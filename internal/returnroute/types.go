@@ -41,6 +41,8 @@ type Hop struct {
 	IP  string   `json:"ip,omitempty"`
 	RTT *float64 `json:"rtt_ms,omitempty"`
 	ASN string   `json:"asn,omitempty"`
+	// Masked marks a hop that answered but whose address is withheld from visitors.
+	Masked bool `json:"masked,omitempty"`
 }
 
 type Classification struct {
@@ -72,4 +74,29 @@ type Snapshot struct {
 	City       string    `json:"city"`
 	MeasuredAt time.Time `json:"measured_at"`
 	Routes     []Route   `json:"routes"`
+}
+
+// MaskPrivateHops hides, for visitors, every hop address that is not on a
+// recognised carrier backbone: the first hops are the node's own gateway and
+// provider network and would give away where the node is hosted.
+func (detail *Detail) MaskPrivateHops() {
+	mask := func(routes []Route) {
+		for r := range routes {
+			for h := range routes[r].Hops {
+				hop := &routes[r].Hops[h]
+				if hop.IP != "" && hop.ASN == "" && hop.IP != routes[r].Target {
+					hop.IP, hop.Masked = "", true
+				}
+			}
+		}
+	}
+	if detail.Snapshot != nil {
+		mask(detail.Snapshot.Routes)
+	}
+	if detail.LatestAttempt != nil {
+		mask(detail.LatestAttempt.Routes)
+	}
+	for i := range detail.History {
+		mask(detail.History[i].Routes)
+	}
 }

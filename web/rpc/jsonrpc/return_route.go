@@ -98,6 +98,9 @@ func getReturnRouteHistory(ctx context.Context, req *rpc.JsonRpcRequest) (any, *
 	if err != nil {
 		return nil, rpc.MakeError(rpc.InternalError, "Failed to read return-route history", nil)
 	}
+	if !isLoginFromCtx(ctx) {
+		detail.MaskPrivateHops()
+	}
 	return detail, nil
 }
 
