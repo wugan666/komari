@@ -19,8 +19,21 @@ func getClientIPType(ip net.IP) int {
 	return 0
 }
 
+var agentBasicInfoKeys = map[string]bool{
+	"cpu_name": true, "cpu_cores": true, "cpu_physical_cores": true, "arch": true, "os": true,
+	"kernel_version": true, "ipv4": true, "ipv6": true, "mem_total": true, "swap_total": true,
+	"disk_total": true, "gpu_name": true, "virtualization": true, "version": true,
+}
+
 func saveClientBasicInfo(info map[string]interface{}, uuid string, fallbackIP string) error {
-	delete(info, "last_seen_at") // Contact time is observed by the server, never supplied by an agent.
+	// Agents describe their hardware and system only. Name, token, visibility,
+	// billing, tags and every other column are managed by the administrator, and
+	// contact time is observed by the server.
+	for key := range info {
+		if !agentBasicInfoKeys[key] {
+			delete(info, key)
+		}
+	}
 	info["uuid"] = uuid
 	applyFallbackClientIP(info, fallbackIP)
 	appendClientRegionFromGeoIP(info)

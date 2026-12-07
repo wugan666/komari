@@ -20,6 +20,9 @@ import (
 
 const defaultMetricQueryPoints = 500
 
+// 匿名访客也能调用，点数必须有上限
+const maxMetricQueryPoints = 5000
+
 func init() {
 	regPublicMeta("listMetricDefinitions", listMetricDefinitionsHandler, rpc.MethodMeta{
 		Summary: "List public metric definitions",
@@ -214,6 +217,7 @@ func publicQueryMetrics(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc
 		if mp <= 0 {
 			return nil, rpc.MakeError(rpc.InvalidParams, fmt.Sprintf("max points for %s must be a positive integer", key), nil)
 		}
+		mp = min(mp, maxMetricQueryPoints)
 		agg := resolveMetricAggregation(key, params)
 		specs = append(specs, loadSpec{key: key, agg: agg, maxPoints: mp})
 		querySpecs = append(querySpecs, metricstore.MetricSpec{Name: key, Aggregations: []metricstore.Aggregation{agg}, MaxPoints: mp})
@@ -351,6 +355,7 @@ func publicGetPingMetricStats(ctx context.Context, req *rpc.JsonRpcRequest) (any
 	if maxPoints <= 0 {
 		maxPoints = defaultMetricQueryPoints
 	}
+	maxPoints = min(maxPoints, maxMetricQueryPoints)
 	loaded, err := metricstore.QueryMetrics(ctx, metricstore.MetricsQuery{
 		Store: store, Mode: metricstore.QuerySeries, Source: metricstore.SourceRollup,
 		Specs: []metricstore.MetricSpec{

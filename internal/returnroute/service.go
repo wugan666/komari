@@ -162,7 +162,7 @@ func normalize(report Report) (*Report, string, error) {
 				return nil, "", ErrReport
 			}
 			last = hop.TTL
-			hop.ASN = ""
+			hop.ASN, hop.Masked = "", false
 			if hop.IP != "" {
 				ip, err := netip.ParseAddr(hop.IP)
 				if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsLoopback() {
