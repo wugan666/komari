@@ -24,6 +24,9 @@ import (
 //go:embed collector.py
 var collector string
 
+//go:embed collector.sh
+var fallback string
+
 var admission sync.Mutex
 
 var (
@@ -35,8 +38,16 @@ var (
 	ErrReport   = errors.New("invalid return-route report")
 )
 
+// command prefers the Python collector and falls back to the system
+// traceroute (BusyBox included) on nodes without Python 3, such as Alpine.
 func command(city string) string {
-	return "command -v python3 >/dev/null 2>&1 || { printf 'KOMARI_RETURN_ROUTE_ERROR:python_missing\\n'; exit 1; }\nexec python3 -I -c 'import base64;exec(compile(base64.b64decode(\"" + base64.StdEncoding.EncodeToString([]byte(collector)) + "\"),\"<komari-return-route>\",\"exec\"))' " + city
+	targets := ""
+	if found, ok := FindCity(city); ok {
+		for _, target := range found.Targets {
+			targets += " " + target.Carrier + " " + target.IP
+		}
+	}
+	return "if command -v python3 >/dev/null 2>&1; then exec python3 -I -c 'import base64;exec(compile(base64.b64decode(\"" + base64.StdEncoding.EncodeToString([]byte(collector)) + "\"),\"<komari-return-route>\",\"exec\"))' " + city + "; fi\ncity=" + city + "\nset --" + targets + "\n" + fallback
 }
 
 func pendingState(record *models.ReturnRouteRecord) {
