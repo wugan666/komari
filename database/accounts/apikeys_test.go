@@ -166,7 +166,7 @@ func TestAPIKeyUsageTrackingAndLegacyFallback(t *testing.T) {
 		t.Fatalf("flushed DB usage unexpected: %+v", dbRow)
 	}
 
-	// Legacy config fallback works when no DB key exists, and DB key disable overrides it.
+	// The legacy config api_key is migrated at startup, never accepted at runtime.
 	const legacySecret = "legacy-secret-token-1234"
 	if err := config.Set(config.ApiKeyKey, legacySecret); err != nil {
 		t.Fatalf("set legacy config api_key: %v", err)
@@ -174,9 +174,8 @@ func TestAPIKeyUsageTrackingAndLegacyFallback(t *testing.T) {
 	t.Cleanup(func() {
 		_ = config.Set(config.ApiKeyKey, "")
 	})
-	legacyRes, ok := AuthenticateAPIKey("Bearer "+legacySecret, "127.0.0.1", false)
-	if !ok || !legacyRes.IsLegacy || len(legacyRes.Scopes) != 1 || legacyRes.Scopes[0] != rpc.ScopeFullAdmin {
-		t.Fatalf("legacy auth = %+v, %v", legacyRes, ok)
+	if legacyRes, ok := AuthenticateAPIKey("Bearer "+legacySecret, "127.0.0.1", false); ok {
+		t.Fatalf("legacy config api_key authenticated: %+v", legacyRes)
 	}
 }
 

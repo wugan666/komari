@@ -134,8 +134,9 @@ func TestSettingsAndDBExecAuditLogsRetainContextAndRedactSecrets(t *testing.T) {
 		Version: rpc.RPC_VERSION,
 		Method:  "admin:editSettings",
 		Params: map[string]any{
-			"sitename": "Komari Audit Test",
-			"api_key":  "secret-api-key-123456",
+			"sitename":           "Komari Audit Test",
+			"auto_discovery_key": "secret-api-key-123456",
+			"api_key":            "ignored-api-key-123456",
 		},
 	}); rpcErr != nil {
 		t.Fatalf("adminEditSettings failed: %v", rpcErr)
@@ -146,7 +147,7 @@ func TestSettingsAndDBExecAuditLogsRetainContextAndRedactSecrets(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Update settings:",
-		"api_key: [REDACTED] (updated)",
+		"auto_discovery_key: [REDACTED] (updated)",
 		`"Komari Audit Test"`,
 	} {
 		if !strings.Contains(settingsLog.Message, want) {

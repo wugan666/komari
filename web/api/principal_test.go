@@ -62,7 +62,21 @@ func resetIdentityState(t *testing.T) {
 	})
 }
 
-const testAPIKey = "0123456789abcdef"
+// testAPIKey holds the raw secret of a DB API key created by createTestAPIKey.
+var testAPIKey string
+
+func createTestAPIKey(t *testing.T, userUUID string) string {
+	t.Helper()
+	_, secret, err := accounts.CreateAPIKey(accounts.CreateAPIKeyInput{
+		UserUUID: userUUID,
+		Name:     "principal-test",
+		Scopes:   []string{rpc.ScopeFullAdmin},
+	})
+	if err != nil {
+		t.Fatalf("create api key: %v", err)
+	}
+	return secret
+}
 
 func newIdentityRequest(t *testing.T, mutate func(*http.Request)) *gin.Context {
 	t.Helper()
@@ -103,10 +117,8 @@ func createClientWithToken(t *testing.T, uuid, token string) {
 // order wrong is a privilege-escalation bug, so every pair is exercised.
 func TestIdentifyPrincipalPrecedence(t *testing.T) {
 	resetIdentityState(t)
-	if err := config.Set(config.ApiKeyKey, testAPIKey); err != nil {
-		t.Fatalf("set api key: %v", err)
-	}
 	userUUID, session := createUserWithSession(t, "admin-user")
+	testAPIKey = createTestAPIKey(t, userUUID)
 	createClientWithToken(t, "client-uuid", "agent-token")
 
 	tests := []struct {
@@ -239,13 +251,29 @@ func TestIdentifyPrincipalRejectsShortAPIKeyConfig(t *testing.T) {
 	}
 }
 
+// TestIdentifyPrincipalIgnoresLegacyConfigAPIKey: the config api_key is only
+// migrated into the api_keys table at startup and never authenticates itself,
+// so writing it through settings cannot mint a 2FA-free admin credential.
+func TestIdentifyPrincipalIgnoresLegacyConfigAPIKey(t *testing.T) {
+	resetIdentityState(t)
+	const legacy = "legacy-config-api-key-123456"
+	if err := config.Set(config.ApiKeyKey, legacy); err != nil {
+		t.Fatalf("set api key: %v", err)
+	}
+	c := newIdentityRequest(t, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+legacy)
+	})
+	if p := IdentifyPrincipal(c); p.Type != rpc.PrincipalAnonymous {
+		t.Fatalf("legacy config api key authenticated as %v, want anonymous", p.Type)
+	}
+}
+
 // TestIdentifyPrincipalDoesNotAcceptBareAPIKey ensures the Authorization
 // header must carry the "Bearer " prefix.
 func TestIdentifyPrincipalDoesNotAcceptBareAPIKey(t *testing.T) {
 	resetIdentityState(t)
-	if err := config.Set(config.ApiKeyKey, testAPIKey); err != nil {
-		t.Fatalf("set api key: %v", err)
-	}
+	userUUID, _ := createUserWithSession(t, "bare-key-user")
+	testAPIKey = createTestAPIKey(t, userUUID)
 	c := newIdentityRequest(t, func(r *http.Request) {
 		r.Header.Set("Authorization", testAPIKey)
 	})

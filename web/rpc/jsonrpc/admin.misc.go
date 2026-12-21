@@ -148,10 +148,13 @@ func adminDeleteAllSessions(ctx context.Context, _ *rpc.JsonRpcRequest) (any, *r
 	return nil, nil
 }
 
-func adminGetSettings(_ context.Context, _ *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
+func adminGetSettings(ctx context.Context, _ *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
 	cst, err := config.GetAll()
 	if err != nil {
 		return nil, rpc.MakeError(rpc.InternalError, "Failed to get settings: "+err.Error(), nil)
+	}
+	if isAPIKeyCaller(ctx) {
+		redactSecretValues(cst)
 	}
 	return cst, nil
 }
@@ -191,6 +194,11 @@ func adminEditSettings(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc.
 		return nil, rpc.MakeError(rpc.InvalidParams, "Invalid or missing request body: "+err.Error(), nil)
 	}
 	removeRetiredLowResourceMode(cfg)
+	// api_key 只能在 API Key 管理页创建（交互式会话 + 2FA）。经设置写入的旧式
+	// api_key 会成为不受 2FA 约束、改密码也清不掉的全权限密钥，这里一律忽略。
+	delete(cfg, config.ApiKeyKey)
+	// API Key 调用方读到的密钥值是 [REDACTED]，原样写回时保留原值。
+	dropRedactedValues(cfg)
 	if timezone, exists := cfg[config.TrafficDefaultTimezoneKey]; exists {
 		value, ok := timezone.(string)
 		if !ok {

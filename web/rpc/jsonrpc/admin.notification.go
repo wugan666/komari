@@ -79,7 +79,7 @@ func adminListNotificationChannels(_ context.Context, _ *rpc.JsonRpcRequest) (an
 	return messageSender.ListNotificationChannels(), nil
 }
 
-func adminGetNotificationChannelConfiguration(_ context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
+func adminGetNotificationChannelConfiguration(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
 	var params struct {
 		ID string `json:"id"`
 	}
@@ -92,6 +92,9 @@ func adminGetNotificationChannelConfiguration(_ context.Context, req *rpc.JsonRp
 	}
 	if !exists {
 		return nil, rpc.MakeError(rpc.NotFound, "Notification channel not found: "+params.ID, nil)
+	}
+	if isAPIKeyCaller(ctx) && values != nil {
+		values = copyRedacted(values)
 	}
 	return map[string]any{
 		"configuration": configuration,
@@ -112,6 +115,9 @@ func adminSetNotificationChannelConfiguration(ctx context.Context, req *rpc.Json
 	}
 	if params.Data == nil {
 		params.Data = map[string]any{}
+	}
+	if _, stored, exists, err := messageSender.GetNotificationChannelConfiguration(params.ID); err == nil && exists {
+		restoreRedactedValues(params.Data, stored)
 	}
 	addition, err := json.Marshal(params.Data)
 	if err != nil {

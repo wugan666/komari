@@ -34,7 +34,7 @@ func init() {
 	})
 }
 
-func adminGetOidc(_ context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
+func adminGetOidc(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) {
 	var params struct {
 		Provider string `json:"provider"`
 	}
@@ -43,6 +43,11 @@ func adminGetOidc(_ context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpc
 		cfg, err := database.GetOidcConfigByName(params.Provider)
 		if err != nil {
 			return nil, rpc.MakeError(rpc.NotFound, "Provider not found: "+err.Error(), nil)
+		}
+		if isAPIKeyCaller(ctx) {
+			redacted := *cfg
+			redacted.Addition = redactJSONObject(cfg.Addition)
+			return &redacted, nil
 		}
 		return cfg, nil
 	}
@@ -63,6 +68,9 @@ func adminSetOidc(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonR
 	}
 	if _, exists := oauthfactory.GetConstructor(oidcConfig.Name); !exists {
 		return nil, rpc.MakeError(rpc.NotFound, "Provider not found: "+oidcConfig.Name, nil)
+	}
+	if stored, err := database.GetOidcConfigByName(oidcConfig.Name); err == nil && stored != nil {
+		oidcConfig.Addition = restoreRedactedJSON(oidcConfig.Addition, stored.Addition)
 	}
 	if err := database.SaveOidcConfig(&oidcConfig); err != nil {
 		return nil, rpc.MakeError(rpc.InternalError, "Failed to save OIDC provider configuration: "+err.Error(), nil)

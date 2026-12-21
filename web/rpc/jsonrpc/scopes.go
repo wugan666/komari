@@ -71,12 +71,10 @@ func init() {
 		"admin:listPushDevices",
 	)
 	registerScopes(rpc.ScopeNotificationsWrite,
-		"admin:setNotificationChannelConfiguration",
 		"admin:editOfflineNotification",
 		"admin:enableOfflineNotification",
 		"admin:disableOfflineNotification",
 		"admin:sendNotification",
-		"admin:testSendMessage",
 		"admin:setPushSettings",
 		"admin:registerPushDevice",
 		"admin:unregisterPushDevice",
@@ -97,6 +95,10 @@ func init() {
 		"admin:getMetricMigrationStatus",
 	)
 	registerScopes(rpc.ScopeSystemWrite,
+		// A channel's script runs on the controller and its URL is fetched from
+		// it; changing or test-running channels is system-level, not notifications:write.
+		"admin:setNotificationChannelConfiguration",
+		"admin:testSendMessage",
 		"admin:editSettings",
 		"admin:setOidcProvider",
 		"admin:deleteSession",

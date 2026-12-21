@@ -269,6 +269,12 @@ func getNodes(ctx context.Context, req *rpc.JsonRpcRequest) (any, *rpc.JsonRpcEr
 		}
 		cinfo = filtered
 	}
+	if meta.Principal != nil && meta.Principal.IsAPIKey {
+		// Agent tokens only come from admin:getClientToken (nodes:write).
+		for i := range cinfo {
+			cinfo[i].Token = ""
+		}
+	}
 	if params.UUID != "" {
 		for _, node := range cinfo {
 			if node.UUID == params.UUID {
@@ -489,9 +495,8 @@ func getMe(ctx context.Context, _ *rpc.JsonRpcRequest) (any, *rpc.JsonRpcError) 
 		resp.SSOId = "client"
 		resp.SSOType = "client"
 		resp.Username = "client"
-		resp.UUID = meta.ClientToken
-		client, err := clients.GetClientUUIDByToken(meta.ClientToken)
-		if err != nil {
+		resp.UUID = ""
+		if client, err := clients.GetClientUUIDByToken(meta.ClientToken); err == nil {
 			resp.UUID = client
 		}
 		return resp, nil

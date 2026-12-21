@@ -3,7 +3,6 @@ package accounts
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,7 +17,6 @@ import (
 	"github.com/komari-monitor/komari/database/auditlog"
 	"github.com/komari-monitor/komari/database/dbcore"
 	"github.com/komari-monitor/komari/database/models"
-	"github.com/komari-monitor/komari/internal/config"
 	"github.com/komari-monitor/komari/pkg/rpc"
 	"github.com/komari-monitor/komari/utils"
 	"gorm.io/gorm"
@@ -347,15 +345,8 @@ func AuthenticateAPIKey(authHeader, clientIP string, recordUsage bool) (*APIKeyA
 		}
 	}
 
-	legacyKey, err := config.GetAs[string](config.ApiKeyKey, "")
-	if err == nil && len(legacyKey) >= 12 && subtle.ConstantTimeCompare([]byte(rawToken), []byte(legacyKey)) == 1 {
-		return &APIKeyAuthResult{
-			ID:       LegacyAPIKeyID,
-			Name:     "Legacy API Key",
-			Scopes:   []string{rpc.ScopeFullAdmin},
-			IsLegacy: true,
-		}, true
-	}
+	// The legacy config api_key is migrated into the api_keys table at startup
+	// (dbcore.migrateLegacyAPIKey); it is no longer accepted straight from config.
 	if clientIP != "" {
 		RecordAPIKeyFailure(clientIP)
 	}
