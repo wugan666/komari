@@ -17,8 +17,12 @@ func NewCredentialValidator(c *gin.Context) func() bool {
 	}
 	switch p.Type {
 	case rpc.PrincipalAPIKey:
-		key := c.GetHeader("Authorization")
-		return func() bool { return isApiKeyValid(key) }
+		// Keep the original client IP so keys with an IP allowlist still pass.
+		key, clientIP := c.GetHeader("Authorization"), c.ClientIP()
+		return func() bool {
+			_, ok := accounts.AuthenticateAPIKey(key, clientIP, false)
+			return ok
+		}
 	case rpc.PrincipalUser:
 		session, _ := c.Cookie("session_token")
 		expectedUUID := p.UserUUID

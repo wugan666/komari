@@ -7,6 +7,7 @@ func init() {
 		"admin:listClients",
 		"admin:getClient",
 		"admin:getClientTraffic",
+		"admin:getAgentConflicts",
 	)
 	registerScopes(rpc.ScopeNodesWrite,
 		"admin:addClient",
@@ -21,6 +22,7 @@ func init() {
 		"admin:resetClientTrafficCycle",
 		"admin:switchAgentVersion",
 		"admin:getAgentStartupConfig",
+		"admin:probeReturnRoute",
 	)
 	registerScopes(rpc.ScopeTasksRead,
 		"admin:getAllPingTasks",

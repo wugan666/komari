@@ -109,8 +109,9 @@ func TestPublicMetricJSONIncludesOnlyTags(t *testing.T) {
 	if strings.Contains(text, `"tag":`) {
 		t.Fatalf("legacy tag field should not be serialized: %s", text)
 	}
-	if !strings.Contains(text, `"time":"2026-06-18T00:00:00.123456789Z"`) {
-		t.Fatalf("metric time is not UTC RFC3339Nano: %s", text)
+	// Points use the compact points_v1 encoding: [unix_ms, value, ...].
+	if !strings.Contains(text, `"points":[[1781740800123,`) || !strings.Contains(text, `"point_format":"points_v1"`) {
+		t.Fatalf("metric points are not compact points_v1: %s", text)
 	}
 }
 
