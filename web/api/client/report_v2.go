@@ -5,13 +5,15 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
-	logger "github.com/komari-monitor/komari/utils/log"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	logger "github.com/komari-monitor/komari/utils/log"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
@@ -35,20 +37,26 @@ type inboundV2Request struct {
 	ID      any             `json:"id,omitempty"`
 }
 
+// maxAgentRequestBytes caps one agent request, before and after gzip.
+const maxAgentRequestBytes = 16 << 20
+
+var errAgentRequestTooLarge = errors.New("agent request exceeds 16 MiB")
+
 func readMaybeCompressedBody(r *http.Request) ([]byte, error) {
 	defer r.Body.Close()
+	var src io.Reader = io.LimitReader(r.Body, maxAgentRequestBytes+1)
 	if strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
 		zr, _ := gzipReaderPool.Get().(*gzip.Reader)
 		if zr == nil {
 			var err error
-			zr, err = gzip.NewReader(r.Body)
+			zr, err = gzip.NewReader(src)
 			if err != nil {
 				return nil, err
 			}
-		} else if err := zr.Reset(r.Body); err != nil {
+		} else if err := zr.Reset(src); err != nil {
 			return nil, err
 		}
-		data, err := io.ReadAll(zr)
+		data, err := io.ReadAll(io.LimitReader(zr, maxAgentRequestBytes+1))
 		if closeErr := zr.Close(); closeErr != nil && err == nil {
 			err = closeErr
 		}
@@ -57,9 +65,19 @@ func readMaybeCompressedBody(r *http.Request) ([]byte, error) {
 			_ = zr.Reset(bytes.NewReader(nil))
 			gzipReaderPool.Put(zr)
 		}
+		if err == nil && len(data) > maxAgentRequestBytes {
+			return nil, errAgentRequestTooLarge
+		}
 		return data, err
 	}
-	return io.ReadAll(r.Body)
+	body, err := io.ReadAll(io.LimitReader(src, maxAgentRequestBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxAgentRequestBytes {
+		return nil, errAgentRequestTooLarge
+	}
+	return body, nil
 }
 
 func bindV2Params[T any](raw json.RawMessage, target *T) error {
@@ -213,6 +231,7 @@ func WebSocketV2RPC(c *gin.Context) {
 		return
 	}
 	defer conn.Close()
+	conn.SetReadLimit(maxAgentRequestBytes)
 	credentialsValid := api.NewCredentialValidator(c)
 
 	uuid, ok := clientUUIDFromContext(c)
