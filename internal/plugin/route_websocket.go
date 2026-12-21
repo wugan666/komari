@@ -116,7 +116,7 @@ func (ws *routeWebSocket) attach(conn *connection.SafeConn) bool {
 		return false
 	}
 	raw := conn.GetConn()
-	raw.SetReadLimit(maxWSFrameBytes)
+	conn.SetReadLimit(maxWSFrameBytes)
 	raw.SetCloseHandler(func(code int, reason string) error {
 		ws.mu.Lock()
 		if !ws.finished {

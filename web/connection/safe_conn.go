@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -55,6 +57,15 @@ var errTooManyDroppedFrames = errors.New("too many frames dropped by plugin hook
 // maxConsecutiveDroppedFrames bounds the internal re-read loop.
 const maxConsecutiveDroppedFrames = 16
 
+// DefaultReadLimit caps one inbound message after permessage-deflate
+// decompression when the endpoint sets no tighter limit.
+const DefaultReadLimit int64 = 16 << 20
+
+// ErrMessageTooBig is returned when an inbound message exceeds the read limit.
+// gorilla's own SetReadLimit counts compressed wire bytes only, so a small
+// deflated frame could otherwise expand to gigabytes in ReadMessage.
+var ErrMessageTooBig = errors.New("websocket: message exceeds read limit")
+
 // writeDeadline caps every frame write so a half-open peer (sleeping laptop,
 // dead reverse proxy) cannot block a writer goroutine forever on a full TCP
 // send buffer.
@@ -78,15 +89,47 @@ type SafeConn struct {
 	hookMu      sync.Mutex
 	interceptor FrameInterceptor
 	info        *ConnInfo
+
+	// readLimit bounds each decompressed inbound message.
+	readLimit atomic.Int64
 }
 
 func NewSafeConn(conn *websocket.Conn) *SafeConn {
-	return &SafeConn{
+	sc := &SafeConn{
 		conn:      conn,
 		mu:        sync.Mutex{},
 		ID:        time.Now().UnixNano(),
 		closeDone: make(chan struct{}),
 	}
+	sc.readLimit.Store(DefaultReadLimit)
+	conn.SetReadLimit(DefaultReadLimit)
+	return sc
+}
+
+// readMessage reads one whole message like websocket.Conn.ReadMessage, but
+// stops once the decompressed payload passes the read limit and closes the
+// connection with 1009 instead of buffering an unbounded message.
+func (sc *SafeConn) readMessage() (int, []byte, error) {
+	messageType, reader, err := sc.conn.NextReader()
+	if err != nil {
+		return 0, nil, err
+	}
+	limit := sc.readLimit.Load()
+	if limit <= 0 {
+		limit = DefaultReadLimit
+	}
+	data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+	if err != nil {
+		return 0, nil, err
+	}
+	if int64(len(data)) > limit {
+		_ = sc.conn.WriteControl(websocket.CloseMessage,
+			websocket.FormatCloseMessage(websocket.CloseMessageTooBig, "message too big"),
+			time.Now().Add(time.Second))
+		_ = sc.conn.Close()
+		return 0, nil, ErrMessageTooBig
+	}
+	return messageType, data, nil
 }
 
 // SetInterceptor attaches the hook provider and the connection identity. It
@@ -109,7 +152,7 @@ func (sc *SafeConn) hookState() (FrameInterceptor, *ConnInfo) {
 // processed frames.
 func (sc *SafeConn) readFrame() (int, []byte, error) {
 	for dropped := 0; ; {
-		messageType, data, err := sc.conn.ReadMessage()
+		messageType, data, err := sc.readMessage()
 		if err != nil {
 			return 0, nil, err
 		}
@@ -227,8 +270,13 @@ func (sc *SafeConn) Close() error {
 	return err
 }
 
-// SetReadLimit caps inbound frame size; see websocket.Conn.SetReadLimit.
+// SetReadLimit caps the size of one inbound message, counted after
+// decompression (and, through gorilla, on the wire as well).
 func (sc *SafeConn) SetReadLimit(limit int64) {
+	if limit <= 0 {
+		limit = DefaultReadLimit
+	}
+	sc.readLimit.Store(limit)
 	sc.conn.SetReadLimit(limit)
 }
 
