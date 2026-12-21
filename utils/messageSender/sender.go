@@ -67,6 +67,7 @@ func SendEventWithActor(ip, actor string, event models.EventMessage) error {
 	}
 	messageTemplate := cfg[config.NotificationTemplateKey].(string)
 	messageTemplate = parseTemplate(messageTemplate, event)
+	go broadcastPush(ip, actor, event, messageTemplate)
 
 	if method == "" || method == "none" {
 		return nil

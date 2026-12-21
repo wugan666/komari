@@ -67,6 +67,8 @@ func init() {
 		"admin:listNotificationChannels",
 		"admin:getNotificationChannelConfiguration",
 		"admin:listOfflineNotifications",
+		"admin:getPushSettings",
+		"admin:listPushDevices",
 	)
 	registerScopes(rpc.ScopeNotificationsWrite,
 		"admin:setNotificationChannelConfiguration",
@@ -75,6 +77,10 @@ func init() {
 		"admin:disableOfflineNotification",
 		"admin:sendNotification",
 		"admin:testSendMessage",
+		"admin:setPushSettings",
+		"admin:registerPushDevice",
+		"admin:unregisterPushDevice",
+		"admin:testPush",
 	)
 	registerScopes(rpc.ScopeSystemRead,
 		"admin:getSettings",
