@@ -3,6 +3,7 @@ package clients
 import (
 	"fmt"
 	"math"
+	"unicode/utf8"
 
 	"github.com/komari-monitor/komari/database/dbcore"
 	"github.com/komari-monitor/komari/database/models"
@@ -15,6 +16,44 @@ func GetClientUUIDByToken(token string) (string, error) {
 		return "", err
 	}
 	return client.UUID, nil
+}
+
+const (
+	maxReportMessageBytes = 4096
+	maxReportNameBytes    = 256
+	maxReportShortBytes   = 64
+	maxReportGPUDevices   = 64
+)
+
+// truncateUTF8 cuts s to at most n bytes without splitting a UTF-8 sequence.
+func truncateUTF8(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	s = s[:n]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+// ReportSanitize bounds the free-form parts of an agent report. A compromised
+// node could otherwise send megabytes of text or thousands of GPU entries per
+// report, all of which is buffered, broadcast to visitors and turned into
+// metric series.
+func ReportSanitize(report *v2.Report) {
+	report.Message = truncateUTF8(report.Message, maxReportMessageBytes)
+	report.Method = truncateUTF8(report.Method, maxReportShortBytes)
+	report.CPU.Name = truncateUTF8(report.CPU.Name, maxReportNameBytes)
+	report.CPU.Arch = truncateUTF8(report.CPU.Arch, maxReportShortBytes)
+	if report.GPU != nil {
+		if len(report.GPU.DetailedInfo) > maxReportGPUDevices {
+			report.GPU.DetailedInfo = report.GPU.DetailedInfo[:maxReportGPUDevices]
+		}
+		for i := range report.GPU.DetailedInfo {
+			report.GPU.DetailedInfo[i].Name = truncateUTF8(report.GPU.DetailedInfo[i].Name, maxReportNameBytes)
+		}
+	}
 }
 
 // ReportVerify 检查上报数据，防止异常数据导致数据库损坏

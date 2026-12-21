@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"math"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -147,6 +148,12 @@ var (
 
 func normalizeGuardIP(raw string) string {
 	if addr, ok := parseClientIPAddr(raw); ok {
+		addr = addr.Unmap()
+		if addr.Is6() {
+			// One IPv6 holder controls a whole /64; rotating addresses inside it
+			// must not reset the per-source limits.
+			return netip.PrefixFrom(addr, 64).Masked().String()
+		}
 		return addr.String()
 	}
 	return strings.TrimSpace(raw)

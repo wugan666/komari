@@ -1,7 +1,9 @@
 package client
 
 import (
+	"encoding/json"
 	"net"
+	"unicode/utf8"
 
 	"github.com/komari-monitor/komari/database/clients"
 	"github.com/komari-monitor/komari/internal/config"
@@ -25,12 +27,34 @@ var agentBasicInfoKeys = map[string]bool{
 	"disk_total": true, "gpu_name": true, "virtualization": true, "version": true,
 }
 
+const maxBasicInfoValueBytes = 512
+
+func truncateBasicInfo(s string) string {
+	if len(s) <= maxBasicInfoValueBytes {
+		return s
+	}
+	s = s[:maxBasicInfoValueBytes]
+	for len(s) > 0 && !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
 func saveClientBasicInfo(info map[string]interface{}, uuid string, fallbackIP string) error {
 	// Agents describe their hardware and system only. Name, token, visibility,
 	// billing, tags and every other column are managed by the administrator, and
 	// contact time is observed by the server.
-	for key := range info {
+	for key, value := range info {
 		if !agentBasicInfoKeys[key] {
+			delete(info, key)
+			continue
+		}
+		// Values are shown to every visitor: keep scalars only, and bound text.
+		switch v := value.(type) {
+		case string:
+			info[key] = truncateBasicInfo(v)
+		case float64, bool, nil, int, int64, uint64, json.Number:
+		default:
 			delete(info, key)
 		}
 	}

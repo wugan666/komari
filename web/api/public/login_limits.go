@@ -12,7 +12,6 @@ const (
 	maxLoginBytes   = security.MaxLoginBodyBytes
 	loginWindow     = time.Minute
 	loginPerIP      = 10
-	loginGlobal     = 120
 	maxLoginSources = 4096
 )
 
@@ -20,10 +19,14 @@ type loginWindowState struct {
 	start    time.Time
 	attempts int
 }
+
+// loginLimiter bounds password requests per source. There is deliberately no
+// global cap: anyone could fill it from a handful of addresses and lock the
+// administrator out. Argon2 work is bounded by passwordLoginSlots, and
+// guessing against one account by the per-account limits in accounts.
 type loginLimiter struct {
 	mu      sync.Mutex
 	sources map[string]loginWindowState
-	global  loginWindowState
 }
 
 var passwordLoginLimiter = &loginLimiter{sources: make(map[string]loginWindowState)}
@@ -42,14 +45,11 @@ func (limiter *loginLimiter) allow(source string, now time.Time) bool {
 	}
 	limiter.mu.Lock()
 	defer limiter.mu.Unlock()
-	if now.Sub(limiter.global.start) >= loginWindow {
-		limiter.global = loginWindowState{start: now}
-	}
 	state, exists := limiter.sources[source]
 	if !exists || now.Sub(state.start) >= loginWindow {
 		state = loginWindowState{start: now}
 	}
-	if state.attempts >= loginPerIP || limiter.global.attempts >= loginGlobal {
+	if state.attempts >= loginPerIP {
 		return false
 	}
 	if !exists && len(limiter.sources) >= maxLoginSources {
@@ -64,6 +64,5 @@ func (limiter *loginLimiter) allow(source string, now time.Time) bool {
 	}
 	state.attempts++
 	limiter.sources[source] = state
-	limiter.global.attempts++
 	return true
 }

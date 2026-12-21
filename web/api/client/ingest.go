@@ -23,6 +23,7 @@ import (
 func ingestReport(uuid string, report v2.Report, markPresence bool) error {
 	report.UUID = uuid
 	report.UpdatedAt = time.Now().UTC()
+	clients.ReportSanitize(&report)
 	if err := clients.ReportVerify(report); err != nil {
 		return err
 	}
