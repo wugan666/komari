@@ -14,8 +14,10 @@ func EstablishConnection(c *gin.Context) {
 	TerminalSessionsMutex.Unlock()
 	authenticatedUUID, _ := c.Get("client_uuid")
 	authenticatedString, hasAuthenticatedUUID := authenticatedUUID.(string)
+	// Only the agent of the session's node may attach. The route also admits
+	// admin principals (API keys), which must never take the agent side.
 	if !exists || session == nil ||
-		(hasAuthenticatedUUID && authenticatedString != "" && authenticatedString != session.UUID) {
+		!hasAuthenticatedUUID || authenticatedString == "" || authenticatedString != session.UUID {
 		if (!exists || session == nil) &&
 			peekTerminatedSession(sessionID, hasAuthenticatedUUID, authenticatedString) &&
 			api.IsWebSocketUpgrade(c) {

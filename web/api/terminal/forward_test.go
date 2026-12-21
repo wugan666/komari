@@ -285,10 +285,10 @@ func TestTerminalSessionProducesSingleAuditLogEntry(t *testing.T) {
 	)
 	t.Cleanup(func() {
 		db.Where("uuid = ?", clientUUID).Delete(&models.Client{})
-		db.Where("message LIKE ?", "%"+sessionID+"%").Delete(&models.Log{})
+		db.Where("message LIKE ?", "%"+clientUUID+"%").Delete(&models.Log{})
 	})
 	db.Where("uuid = ?", clientUUID).Delete(&models.Client{})
-	db.Where("message LIKE ?", "%"+sessionID+"%").Delete(&models.Log{})
+	db.Where("message LIKE ?", "%"+clientUUID+"%").Delete(&models.Log{})
 	if err := db.Create(&models.Client{
 		UUID:  clientUUID,
 		Token: "tok-" + clientUUID,
@@ -348,7 +348,7 @@ func TestTerminalSessionProducesSingleAuditLogEntry(t *testing.T) {
 	<-doneSecond
 
 	var logs []models.Log
-	if err := db.Where("message LIKE ?", "%"+sessionID+"%").Find(&logs).Error; err != nil {
+	if err := db.Where("message LIKE ?", "%"+clientUUID+"%").Find(&logs).Error; err != nil {
 		t.Fatalf("query audit logs: %v", err)
 	}
 	if len(logs) != 1 {
@@ -360,7 +360,7 @@ func TestTerminalSessionProducesSingleAuditLogEntry(t *testing.T) {
 	}
 	for _, want := range []string{
 		"client=HK-Terminal-01(" + clientUUID + ")",
-		"terminal_id=" + sessionID,
+		"terminal_id=" + terminalIDPrefix(sessionID),
 		"status=closed",
 		"duration=",
 		"reconnects=1",

@@ -20,6 +20,17 @@ import (
 // unloads it first and restores it to its persisted enabled state when the
 // extraction succeeds.
 func InstallZip(zipPath string) (models.Plugin, error) {
+	return installZip(zipPath, "", "")
+}
+
+// InstallZipExpect installs only a package whose manifest names the expected
+// short name and version, checked before any installed plugin is touched, so a
+// market entry cannot replace a different plugin.
+func InstallZipExpect(zipPath, short, version string) (models.Plugin, error) {
+	return installZip(zipPath, short, version)
+}
+
+func installZip(zipPath, expectShort, expectVersion string) (models.Plugin, error) {
 	var info models.Plugin
 	r, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -59,6 +70,9 @@ func InstallZip(zipPath string) (models.Plugin, error) {
 	}
 	if err := validateManifest(&info); err != nil {
 		return info, err
+	}
+	if expectShort != "" && (info.Short != expectShort || info.Version != expectVersion) {
+		return info, fmt.Errorf("plugin manifest (%s %s) does not match the expected %s %s", info.Short, info.Version, expectShort, expectVersion)
 	}
 	if err := CheckKomariVersion(info.Komari); err != nil {
 		return info, err

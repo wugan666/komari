@@ -2,6 +2,7 @@ package router
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/komari-monitor/komari/pkg/rpc"
@@ -103,11 +104,14 @@ func registerAdminRoutes(r *gin.Engine) {
 	admin.RegisterPprofRoutes(g)
 
 	// --- 二进制/流/重定向类，保留 REST handler ---
-	g.GET("/download/backup", api.RequireScope(rpc.ScopeSystemWrite), admin.DownloadBackup)
+	// 备份包含 2FA 密钥、密码与 API Key 哈希等全部数据，下载需要 2FA 二次验证。
+	g.GET("/download/backup", api.RequireScope(rpc.ScopeSystemWrite), api.RequireSensitive2FA(), admin.DownloadBackup)
 	uploadHandler := admin.NewArchiveUploadHandler()
 	uploadGroup := g.Group("/upload", api.RequireScope(rpc.ScopeSystemWrite))
 	{
-		uploadGroup.POST("/init", uploadHandler.Init)
+		// 主题、插件安装与备份恢复都走这里：开始上传需要 2FA 二次验证。分片与合并
+		// 凭 init 发出的随机 upload_id 继续，慢速上传不会因验证过期而中途失败。
+		uploadGroup.POST("/init", api.RequireSensitive2FA(), uploadHandler.Init)
 		uploadGroup.POST("/chunk", uploadHandler.Chunk)
 		uploadGroup.POST("/merge", uploadHandler.Merge)
 		uploadGroup.POST("/cancel", uploadHandler.Cancel)
@@ -115,7 +119,8 @@ func registerAdminRoutes(r *gin.Engine) {
 	g.GET("/test/geoip", jsonRpc.Bind("admin:testGeoip", jsonRpc.WithQuery("ip")))
 	g.POST("/test/sendMessage", jsonRpc.Bind("admin:testSendMessage"))
 	g.POST("/update/mmdb", api.RequireScope(rpc.ScopeSystemWrite), admin.UpdateMmdbGeoIP)
-	g.POST("/update/user", api.RequireScope(rpc.ScopeSystemWrite), admin.UpdateUser)
+	// API Key 不受 2FA 约束，不能用来改管理员用户名或密码。
+	g.POST("/update/user", api.RequireUserSession(), admin.UpdateUser)
 	g.PUT("/update/favicon", api.RequireScope(rpc.ScopeSystemWrite), admin.UploadFavicon)
 	g.POST("/update/favicon", api.RequireScope(rpc.ScopeSystemWrite), admin.DeleteFavicon)
 
@@ -125,15 +130,15 @@ func registerAdminRoutes(r *gin.Engine) {
 		theme.GET("/list", api.RequireScope(rpc.ScopeSystemRead), admin.ListThemes)
 		theme.POST("/delete", api.RequireScope(rpc.ScopeSystemWrite), admin.DeleteTheme)
 		theme.GET("/set", api.RequireScope(rpc.ScopeSystemWrite), admin.SetTheme)
-		theme.POST("/update", api.RequireScope(rpc.ScopeSystemWrite), admin.UpdateTheme)
-		theme.POST("/import", api.RequireScope(rpc.ScopeSystemWrite), admin.ImportTheme)
+		theme.POST("/update", api.RequireScope(rpc.ScopeSystemWrite), api.RequireSensitive2FA(), admin.UpdateTheme)
+		theme.POST("/import", api.RequireScope(rpc.ScopeSystemWrite), api.RequireSensitive2FA(), admin.ImportTheme)
 		theme.POST("/settings", api.RequireScope(rpc.ScopeSystemWrite), admin.UpdateThemeSettings)
 		theme.GET("/market/sources", api.RequireScope(rpc.ScopeSystemRead), admin.ListThemeMarketSources)
 		theme.POST("/market/sources", api.RequireScope(rpc.ScopeSystemWrite), admin.CreateThemeMarketSource)
 		theme.PUT("/market/sources/:id", api.RequireScope(rpc.ScopeSystemWrite), admin.UpdateThemeMarketSource)
 		theme.DELETE("/market/sources/:id", api.RequireScope(rpc.ScopeSystemWrite), admin.DeleteThemeMarketSource)
 		theme.GET("/market/catalog", api.RequireScope(rpc.ScopeSystemRead), admin.ListThemeMarketCatalog)
-		theme.POST("/market/install", api.RequireScope(rpc.ScopeSystemWrite), admin.InstallThemeFromMarket)
+		theme.POST("/market/install", api.RequireScope(rpc.ScopeSystemWrite), api.RequireSensitive2FA(), admin.InstallThemeFromMarket)
 	}
 
 	// 2FA 含二维码 / 敏感操作，仅允许交互式用户会话访问。
@@ -215,8 +220,8 @@ func registerAdminRoutes(r *gin.Engine) {
 		// requests are authenticated against the existing session owner so a short
 		// network flap does not depend on the current TOTP window.
 		clientGroup.GET("/:uuid/terminal", api.RequireScope(rpc.ScopeTerminalAccess), terminal.RequestTerminal)
-		clientGroup.POST("/:uuid/file/upload", api.RequireScope(rpc.ScopeTerminalAccess), filemanager.Upload)
-		clientGroup.PUT("/:uuid/file/upload", api.RequireScope(rpc.ScopeTerminalAccess), filemanager.Upload)
+		clientGroup.POST("/:uuid/file/upload", api.RequireScope(rpc.ScopeTerminalAccess), requireUploadStart2FA(), filemanager.Upload)
+		clientGroup.PUT("/:uuid/file/upload", api.RequireScope(rpc.ScopeTerminalAccess), requireUploadStart2FA(), filemanager.Upload)
 		clientGroup.GET("/:uuid/file/download", api.RequireScope(rpc.ScopeTerminalAccess), filemanager.Download)
 		clientGroup.HEAD("/:uuid/file/download", api.RequireScope(rpc.ScopeTerminalAccess), filemanager.Download)
 		clientGroup.GET("/:uuid/file/preview-token", api.RequireScope(rpc.ScopeTerminalAccess), filemanager.CreatePreviewToken)
@@ -250,7 +255,7 @@ func registerAdminRoutes(r *gin.Engine) {
 		pluginGroup.PUT("/market/sources/:id", api.RequireScope(rpc.ScopeSystemWrite), admin.UpdatePluginMarketSource)
 		pluginGroup.DELETE("/market/sources/:id", api.RequireScope(rpc.ScopeSystemWrite), admin.DeletePluginMarketSource)
 		pluginGroup.GET("/market/catalog", api.RequireScope(rpc.ScopeSystemRead), admin.ListPluginMarketCatalog)
-		pluginGroup.POST("/market/install", api.RequireScope(rpc.ScopeSystemWrite), admin.InstallPluginFromMarket)
+		pluginGroup.POST("/market/install", api.RequireScope(rpc.ScopeSystemWrite), api.RequireSensitive2FA(), admin.InstallPluginFromMarket)
 		pluginGroup.POST("/delete", jsonRpc.Bind("admin:deletePlugin"))
 		pluginGroup.GET("/configuration", jsonRpc.Bind("admin:getPluginConfiguration", jsonRpc.WithQuery("short")))
 		pluginGroup.POST("/configuration", jsonRpc.Bind("admin:setPluginConfiguration"))
@@ -278,5 +283,20 @@ func registerAdminRoutes(r *gin.Engine) {
 		pingTask.POST("/delete", jsonRpc.Bind("admin:deletePingTask"))
 		pingTask.POST("/edit", jsonRpc.Bind("admin:editPingTask"))
 		pingTask.POST("/order", jsonRpc.Bind("admin:orderPingTask"))
+	}
+}
+
+// requireUploadStart2FA asks for a 2FA step-up when a remote file upload starts
+// (init or a direct upload). Chunk, merge and cancel continue an upload by its
+// upload_id, so a long upload does not fail once the step-up window lapses.
+func requireUploadStart2FA() gin.HandlerFunc {
+	stepUp := api.RequireSensitive2FA()
+	return func(c *gin.Context) {
+		switch op := strings.TrimSpace(c.Query("operation")); {
+		case c.Request.Method == http.MethodPut, op == "", op == "init", op == "direct":
+			stepUp(c)
+		default:
+			c.Next()
+		}
 	}
 }

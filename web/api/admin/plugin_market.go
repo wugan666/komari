@@ -330,13 +330,9 @@ func InstallPluginFromMarket(c *gin.Context) {
 		api.RespondError(c, http.StatusInternalServerError, "Failed to save temporary plugin file")
 		return
 	}
-	installed, err := plugin.InstallZip(tempPath)
+	installed, err := plugin.InstallZipExpect(tempPath, selected.Short, selected.Version)
 	if err != nil {
 		api.RespondError(c, http.StatusBadRequest, err.Error())
-		return
-	}
-	if installed.Short != selected.Short || installed.Version != selected.Version {
-		api.RespondError(c, http.StatusBadRequest, "Plugin manifest does not match the market catalog")
 		return
 	}
 	auditlog.Log(

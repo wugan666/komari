@@ -62,12 +62,21 @@ type terminalAuditSnapshot struct {
 	endedAt     time.Time
 }
 
+func terminalIDPrefix(id string) string {
+	if len(id) <= 8 {
+		return id
+	}
+	return id[:8] + "…"
+}
+
 func formatTerminalAuditMessage(s terminalAuditSnapshot) string {
 	parts := make([]string, 0, 5)
 	if s.clientLabel != "" {
 		parts = append(parts, "client="+s.clientLabel)
 	}
-	parts = append(parts, "terminal_id="+s.terminalID)
+	// The full id lets its holder attach to the session, so the audit log,
+	// readable with system:read, keeps only a prefix.
+	parts = append(parts, "terminal_id="+terminalIDPrefix(s.terminalID))
 	if s.status != "" {
 		parts = append(parts, "status="+s.status)
 	}
