@@ -13,7 +13,7 @@ import (
 // their checksum verification never depend on GitHub. The files are baked into
 // the controller image (or placed under data/agent-dist) by the release build.
 
-var agentDistFile = regexp.MustCompile(`^(install\.(sh|ps1)|VERSION|checksums\.txt|komari-agent-[a-z0-9]+-[a-z0-9]+(\.exe)?(\.sha256)?)$`)
+var agentDistFile = regexp.MustCompile(`^(install\.(sh|ps1)|VERSION(-rs)?|checksums\.txt|komari-agent(-rs)?-[a-z0-9]+-[a-z0-9]+(\.exe)?(\.sha256)?)$`)
 
 func agentDistDir() string {
 	if dir := os.Getenv("KOMARI_AGENT_DIST"); dir != "" {
@@ -43,7 +43,7 @@ func ServeAgentDist(c *gin.Context) {
 		c.Header("Content-Type", "text/x-shellscript; charset=utf-8")
 	case name == "install.ps1":
 		c.Header("Content-Type", "text/plain; charset=utf-8")
-	case name == "VERSION" || name == "checksums.txt" || filepath.Ext(name) == ".sha256":
+	case name == "VERSION" || name == "VERSION-rs" || name == "checksums.txt" || filepath.Ext(name) == ".sha256":
 		c.Header("Content-Type", "text/plain; charset=utf-8")
 	default:
 		c.Header("Content-Type", "application/octet-stream")
