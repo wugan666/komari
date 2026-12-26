@@ -236,8 +236,8 @@ func TestCreateMetricDefinitionsUsesExplicitRetentionAndPreservesOverrides(t *te
 	if err != nil {
 		t.Fatalf("list definitions: %v", err)
 	}
-	if len(defs) != 21 {
-		t.Fatalf("definition count = %d, want 21", len(defs))
+	if len(defs) != 22 {
+		t.Fatalf("definition count = %d, want 22", len(defs))
 	}
 	for _, def := range defs {
 		if def.RetentionDays != defaultBuiltinRetentionDays {

@@ -76,6 +76,7 @@ var (
 
 const (
 	MetricCPU            = "cpu.usage"
+	MetricCPUSteal       = "cpu.steal"
 	MetricGPU            = "gpu.usage"
 	MetricGPUDeviceUsage = "gpu.device.usage"
 	MetricGPUMem         = "gpu.memory.used"
@@ -105,7 +106,7 @@ var (
 		MetricProcess, MetricConnections, MetricConnectionsUDP,
 	}
 	gpuDeviceRecordMetricNames = []string{MetricGPUDeviceUsage, MetricGPUMem, MetricGPUMemTotal, MetricGPUTemp}
-	recordMetricNames          = append(append([]string(nil), loadRecordMetricNames...), gpuDeviceRecordMetricNames...)
+	recordMetricNames          = append(append([]string{MetricCPUSteal}, loadRecordMetricNames...), gpuDeviceRecordMetricNames...)
 	pingMetricNames            = []string{MetricPingLatency, MetricPingLoss}
 	builtinMetricNames         = append(append([]string(nil), recordMetricNames...), pingMetricNames...)
 )

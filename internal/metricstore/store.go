@@ -1119,6 +1119,7 @@ func createBuiltinDefinitions(ctx context.Context, s *Store, defaultDays int) er
 	}
 	defs := []Definition{
 		{Name: MetricCPU, Type: TypeGauge, Unit: "%", Description: "CPU usage percentage"},
+		{Name: MetricCPUSteal, Type: TypeGauge, Unit: "%", Description: "CPU steal percentage"},
 		{Name: MetricGPU, Type: TypeGauge, Unit: "%", Description: "GPU usage percentage"},
 		{Name: MetricGPUDeviceUsage, Type: TypeGauge, Unit: "%", Description: "Per-device GPU utilization"},
 		{Name: MetricGPUMem, Type: TypeGauge, Unit: "bytes", Description: "GPU memory used"},

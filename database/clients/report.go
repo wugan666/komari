@@ -61,6 +61,9 @@ func ReportVerify(report v2.Report) error {
 	if report.CPU.Usage < 0 || report.CPU.Usage > 100 {
 		return fmt.Errorf("CPU.Usage must be between 0 and 100")
 	}
+	if steal := report.CPU.Steal; steal != nil && !(*steal >= 0 && *steal <= 100) {
+		return fmt.Errorf("CPU.Steal must be between 0 and 100")
+	}
 
 	if report.Load.Load1 < 0 || report.Load.Load1 > 1000 {
 		return fmt.Errorf("Load.Load1 must be non-negative, got %.2f", report.Load.Load1)

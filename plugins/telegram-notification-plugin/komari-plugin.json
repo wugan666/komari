@@ -1,0 +1,11 @@
+{
+  "name": "Telegram 通知",
+  "short": "telegram-notification-plugin",
+  "description": "通过自己的 Telegram 机器人发送 Komari 通知。只连接设置里填的 Telegram 地址。",
+  "author": "自有",
+  "version": "2.0.0",
+  "komari": ">=3.0.0",
+  "entry": "script.js",
+  "icon": "icon.svg",
+  "permissions": { "timeout": 30 }
+}

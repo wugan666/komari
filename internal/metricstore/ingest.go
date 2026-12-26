@@ -442,6 +442,9 @@ func reportMetricPoints(r v2.Report, trafficUp, trafficDown int64) []Point {
 		{MetricName: MetricConnections, EntityID: eid, Timestamp: ts, Value: float64(r.Connections.TCP)},
 		{MetricName: MetricConnectionsUDP, EntityID: eid, Timestamp: ts, Value: float64(r.Connections.UDP)},
 	}
+	if r.CPU.Steal != nil {
+		pts = append(pts, Point{MetricName: MetricCPUSteal, EntityID: eid, Timestamp: ts, Value: *r.CPU.Steal})
+	}
 	if r.GPU == nil {
 		return pts
 	}

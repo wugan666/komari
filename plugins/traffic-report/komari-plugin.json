@@ -1,0 +1,22 @@
+{
+  "name": "流量定期报告",
+  "short": "traffic-report",
+  "description": "按北京时间发送流量日报、周报和月报，通过已设置的通知渠道发出。",
+  "author": "自有",
+  "version": "1.0.0",
+  "komari": ">=3.0.0",
+  "entry": "script.js",
+  "icon": "icon.svg",
+  "permissions": { "allowSystemRPC": true },
+  "configuration": {
+    "type": "managed",
+    "data": [
+      { "key": "all_nodes", "name": "包含全部机器", "type": "switch", "default": false, "help": "打开后忽略下面的选择" },
+      { "key": "nodes", "name": "选择机器", "type": "nodes", "default": "[]" },
+      { "key": "hour", "name": "几点发送", "type": "number", "default": 9, "help": "北京时间，填 0 到 23" },
+      { "key": "daily_enabled", "name": "日报", "type": "switch", "default": true, "help": "每天发送昨天的流量" },
+      { "key": "weekly_enabled", "name": "周报", "type": "switch", "default": false, "help": "每周一发送上周的流量" },
+      { "key": "monthly_enabled", "name": "月报", "type": "switch", "default": false, "help": "每月 1 日发送上个月的流量" }
+    ]
+  }
+}

@@ -92,6 +92,9 @@ type CPUReport struct {
 	Cores int     `json:"cores,omitempty"`
 	Arch  string  `json:"arch,omitempty"`
 	Usage float64 `json:"usage,omitempty"`
+	// Steal is the share of CPU time the hypervisor gave to other guests, in
+	// percent. Agents that cannot measure it leave it out.
+	Steal *float64 `json:"steal,omitempty"`
 }
 
 type GPUDetailReport struct {
